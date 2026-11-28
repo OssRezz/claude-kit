@@ -25,5 +25,15 @@ if [ -f "$KIT/CLAUDE.md" ]; then
     echo "linked CLAUDE.md -> $KIT/CLAUDE.md"
 fi
 
+current_hooks="$(git config --global --get core.hooksPath || true)"
+if [ -n "$current_hooks" ] && [ "$current_hooks" != "$KIT/git-hooks" ]; then
+    echo "warning: core.hooksPath is already $current_hooks; not changed."
+    echo "         set it with: git config --global core.hooksPath $KIT/git-hooks"
+else
+    chmod +x "$KIT/git-hooks/"*
+    git config --global core.hooksPath "$KIT/git-hooks"
+    echo "set git core.hooksPath -> $KIT/git-hooks"
+fi
+
 echo
-echo "done. verify with: ls -l $CLAUDE_DIR"
+echo "done. verify with: ls -l $CLAUDE_DIR && git config --global core.hooksPath"

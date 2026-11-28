@@ -24,3 +24,13 @@ if (Test-Path $mdTarget) {
         Write-Host "copied CLAUDE.md (hard link unavailable, re-run install after edits)"
     }
 }
+# Global pre-push review. Git for Windows runs hooks with its own bash.
+$hooks = (Join-Path $Kit 'git-hooks') -replace '\\','/'
+$current = git config --global --get core.hooksPath
+if ($current -and $current -ne $hooks) {
+    Write-Host "warning: core.hooksPath is already $current; not changed."
+    Write-Host "         set it with: git config --global core.hooksPath $hooks"
+} else {
+    git config --global core.hooksPath $hooks
+    Write-Host "set git core.hooksPath -> $hooks"
+}

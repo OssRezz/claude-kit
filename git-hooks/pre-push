@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# Global pre-push hook: reviews the commits about to leave the machine
+# with Claude, using skills/pre-push-review. Critical or Medium findings
+# block the push. Installed through core.hooksPath by install.sh.
+#
+# Bypass for one push:  SKIP_PRE_PUSH_REVIEW=1 git push   (or --no-verify)
+# Pick a model:         PRE_PUSH_REVIEW_MODEL=opus git push
+# Time limit (seconds): PRE_PUSH_REVIEW_TIMEOUT=600 git push   (default 300)
+
+set -uo pipefail
+
+remote_name="$1"
+hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+kit_dir="$(dirname "$hook_dir")"
+skill_file="$kit_dir/skills/pre-push-review/SKILL.md"
+git_dir="$(git rev-parse --absolute-git-dir)"
+common_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+report_file="$git_dir/pre-push-review.md"
+max_diff_lines=4000
+timeout_seconds="${PRE_PUSH_REVIEW_TIMEOUT:-300}"
+
+refs="$(cat)"
+
+# core.hooksPath replaces .git/hooks, so a repository's own pre-push
+# hook would silently stop running. Chain it first. Local hooks live in
+# the common dir, which differs from git_dir inside a worktree.
+if [ -x "$common_dir/hooks/pre-push" ]; then
+    printf '%s\n' "$refs" | "$common_dir/hooks/pre-push" "$@" || exit $?
+fi
+
+say() { printf 'pre-push review: %s\n' "$*" >&2; }
+
+if [ "${SKIP_PRE_PUSH_REVIEW:-0}" = "1" ]; then
+    say "skipped (SKIP_PRE_PUSH_REVIEW=1)"
+    exit 0
+fi
+
+# A review running inside a review must never recurse.
+if [ "${CLAUDE_PRE_PUSH_REVIEW_ACTIVE:-0}" = "1" ]; then
+    exit 0
+fi
+
+if ! command -v claude >/dev/null 2>&1; then
+    say "claude CLI not found, push NOT reviewed"
+    exit 0
+fi
+
+if [ ! -f "$skill_file" ]; then
+    say "missing $skill_file, push NOT reviewed"
+    exit 0
+fi
+
+review_input=""
+targets=""
+total_commits=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "${local_ref:-}" ] && continue
+
+    # Branch deletion: nothing leaves the machine.
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    # Tags point at commits that are reviewed when their branch is pushed.
+    case "$remote_ref" in refs/tags/*) continue ;; esac
+
+    # Only commits the remote does not have yet. A push of an existing
+    # commit to a new branch name has nothing new to review.
+    new_commits="$(git rev-list "$local_sha" --not --remotes="$remote_name" 2>/dev/null)"
+    [ -z "$new_commits" ] && continue
+
+    count="$(printf '%s\n' "$new_commits" | wc -l | tr -d ' ')"
+    oldest="$(printf '%s\n' "$new_commits" | tail -n 1)"
+    if git rev-parse -q --verify "${oldest}^" >/dev/null; then
+        base="${oldest}^"
+    else
+        base="$(git hash-object -t tree /dev/null)"
+    fi
+
+    branch="${remote_ref#refs/heads/}"
+    total_commits=$((total_commits + count))
+    targets="$targets $branch"
+
+    diff="$(git diff --no-color "$base" "$local_sha" -- . \
+        ':(exclude)*.lock' ':(exclude)package-lock.json' \
+        ':(exclude)pnpm-lock.yaml' ':(exclude)yarn.lock')"
+    diff_lines="$(printf '%s\n' "$diff" | wc -l | tr -d ' ')"
+    if [ "$diff_lines" -gt "$max_diff_lines" ]; then
+        diff="$(printf '%s\n' "$diff" | head -n "$max_diff_lines")
+[diff truncated at $max_diff_lines of $diff_lines lines; inspect the rest with: git diff $base $local_sha]"
+    fi
+
+    review_input="$review_input
+=== Push target: $remote_name/$branch ($(git rev-parse --abbrev-ref "$local_ref" 2>/dev/null || echo "$local_ref") -> $branch)
+Range: $base..$local_sha ($count new commits)
+
+--- Commits
+$(git log --format='%h %s%n%b' "$local_sha" --not --remotes="$remote_name")
+
+--- Files changed
+$(git diff --stat "$base" "$local_sha" | tail -n 40)
+
+--- Diff
+$diff
+"
+done <<EOF
+$refs
+EOF
+
+if [ "$total_commits" -eq 0 ]; then
+    exit 0
+fi
+
+say "reviewing $total_commits new commit(s) for${targets} - this takes a minute or two..."
+
+skill_body="$(awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' "$skill_file")"
+
+prompt="Review the commits below following the pre-push review instructions in your system prompt.
+Repository: $(pwd)
+$review_input"
+
+model_args=()
+if [ -n "${PRE_PUSH_REVIEW_MODEL:-}" ]; then
+    model_args=(--model "$PRE_PUSH_REVIEW_MODEL")
+fi
+
+output_file="$(mktemp)"
+printf '%s' "$prompt" | CLAUDE_PRE_PUSH_REVIEW_ACTIVE=1 claude -p \
+    ${model_args[@]+"${model_args[@]}"} \
+    --append-system-prompt "$skill_body" \
+    --allowedTools "Read" "Grep" "Glob" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)" \
+    --output-format text >"$output_file" 2>&1 &
+review_pid=$!
+
+# macOS ships no timeout(1). Without a limit, a hung CLI (network,
+# expired login) would freeze every push on the machine. The watchdog's
+# output goes to /dev/null so git does not wait on its open stderr.
+( sleep "$timeout_seconds"; kill "$review_pid" 2>/dev/null ) >/dev/null 2>&1 &
+watchdog_pid=$!
+
+wait "$review_pid"
+status=$?
+pkill -P "$watchdog_pid" 2>/dev/null
+kill "$watchdog_pid" 2>/dev/null
+
+report="$(cat "$output_file")"
+rm -f "$output_file"
+if [ "$status" -ge 128 ]; then
+    report="$report
+[review stopped after ${timeout_seconds}s; raise PRE_PUSH_REVIEW_TIMEOUT if large pushes need longer]"
+fi
+
+printf '%s\n' "$report" > "$report_file"
+printf '\n%s\n\n' "$report" >&2
+
+verdict="$(printf '%s\n' "$report" | grep -E '^VERDICT: (BLOCK|PASS)[[:space:]]*$' | tail -n 1 | tr -d '[:space:]')"
+
+case "$verdict" in
+    VERDICT:PASS)
+        say "passed"
+        exit 0
+        ;;
+    VERDICT:BLOCK)
+        say "BLOCKED - fix the Critical and Medium findings, then push again"
+        say "report saved to $report_file"
+        exit 1
+        ;;
+    *)
+        say "BLOCKED - the review did not finish (claude exit $status, no verdict)"
+        say "retry the push, or bypass this once with: SKIP_PRE_PUSH_REVIEW=1 git push"
+        exit 1
+        ;;
+esac

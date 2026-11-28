@@ -51,7 +51,8 @@ scripts will not overwrite them silently.
     ls -l ~/.claude                                   # macOS / Linux
     Get-Item "$env:USERPROFILE\.claude\agents"        # Windows
 
-Six agents, seven skills, one command.
+Six agents, eight skills, one command, and `git config --global
+core.hooksPath` pointing at `git-hooks/`.
 
 ### Other machines
 
@@ -64,6 +65,7 @@ Run the installer once per machine. After that, `git pull` is enough.
     agents/      who does the work
     commands/    slash commands
     skills/      how things are done
+    git-hooks/   global git hooks (pre-push review)
     CLAUDE.md    global rules, applied to every project
 
 ## Agents
@@ -91,6 +93,7 @@ through `docs/`.
 | `arch-frontend-mvc` | React modules, controllers, models, state, performance |
 | `commit-standard` | Conventional commits, granularity, branch naming |
 | `pr-standard` | PR title and body: Summary, Evidence, Merge Danger |
+| `pre-push-review` | PR-grade review of unpushed commits, ranked Critical / Medium / Low |
 
 Architecture skills are referenced per project in its `CLAUDE.md`.
 A project uses only the ones that apply.
@@ -99,6 +102,35 @@ A project uses only the ones that apply.
 
 `/next` reads `docs/STATE.md`, cross-checks it against git, and
 reports which agent should run next. It never runs anything.
+
+## Pre-push review
+
+The installers set `core.hooksPath` to `git-hooks/`, so every repository
+on the machine runs `git-hooks/pre-push`. On each push that carries
+commits the remote does not have yet, the hook sends those commits to
+`claude -p` with the `pre-push-review` skill as instructions.
+
+| Result | Effect |
+|--------|--------|
+| Critical or Medium finding | push blocked |
+| Low findings only, or none | push goes through |
+| review did not finish | push blocked; retry or bypass |
+
+- Branch deletions, tags, and pushes with no new commits are not
+  reviewed. Stash, pull, commit and rebase never trigger it.
+- The report is printed and saved to `.git/pre-push-review.md`.
+- A repository's own `.git/hooks/pre-push` still runs, before the
+  review, including from a worktree. A repository that sets its own
+  local `core.hooksPath` (husky, for example) overrides the global one
+  and is not reviewed.
+- Each review costs one Claude call, typically under a minute.
+
+Bypass once: `SKIP_PRE_PUSH_REVIEW=1 git push` or `git push --no-verify`.
+Choose the model: `PRE_PUSH_REVIEW_MODEL=opus git push`.
+Time limit: `PRE_PUSH_REVIEW_TIMEOUT=600 git push` (default 300 seconds;
+a review that runs out of time blocks the push).
+
+To review before pushing, ask Claude to use `pre-push-review`.
 
 ## Flows
 

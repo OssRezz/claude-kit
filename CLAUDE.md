@@ -32,6 +32,18 @@ These apply to every project and every agent.
 - Never force-push, never rewrite pushed history.
 - Never commit secrets, `.env` files, or credentials.
 
+## Pre-push review
+
+A global git `pre-push` hook (`git-hooks/pre-push`) reviews every push
+that carries new commits, using `pre-push-review`. Critical and Medium
+findings block the push; Low findings do not.
+
+- When a push is blocked, read `.git/pre-push-review.md`, fix every
+  Critical and Medium finding in new commits, and push again.
+- Report Low findings to the human; fix them only when cheap or asked.
+- Never bypass the review (`--no-verify`, `SKIP_PRE_PUSH_REVIEW=1`)
+  unless the human says so.
+
 ## Language
 
 - All code, comments, commit messages, identifiers, branch names and
