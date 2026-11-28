@@ -115,10 +115,14 @@ commits the remote does not have yet, the hook sends those commits to
 | Critical or Medium finding | push blocked |
 | Low findings only, or none | push goes through |
 | review did not finish | push blocked; retry or bypass |
+| `claude` CLI or the skill missing | push goes through unreviewed, with a warning |
 
 - Branch deletions, tags, and pushes with no new commits are not
-  reviewed. Stash, pull, commit and rebase never trigger it.
-- The report is printed and saved to `.git/pre-push-review.md`.
+  reviewed. A push to a bare URL is measured against the remote
+  branch and every known remote. Stash, pull, commit and rebase never trigger it.
+- The report is printed and saved to `.git/pre-push-review.md`
+  (inside a worktree, to that worktree's git dir; the hook prints the
+  path).
 - A repository's own `.git/hooks/pre-push` still runs, before the
   review, including from a worktree. A repository that sets its own
   local `core.hooksPath` (husky, for example) overrides the global one

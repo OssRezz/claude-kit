@@ -48,8 +48,10 @@ A global git `pre-push` hook (`git-hooks/pre-push`) reviews every push
 that carries new commits, using `pre-push-review`. Critical and Medium
 findings block the push; Low findings do not.
 
-- When a push is blocked, read `.git/pre-push-review.md`, fix every
-  Critical and Medium finding in new commits, and push again.
+- When a push is blocked, read the report at the path the hook prints
+  (`.git/pre-push-review.md`, or the worktree's git dir inside a
+  worktree), fix every Critical and Medium finding in new commits, and
+  push again.
 - Report Low findings to the human; fix them only when cheap or asked.
 - Never bypass the review (`--no-verify`, `SKIP_PRE_PUSH_REVIEW=1`)
   unless the human says so.
