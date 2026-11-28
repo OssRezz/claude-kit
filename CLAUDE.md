@@ -23,7 +23,13 @@ These apply to every project and every agent.
   from the integration branch (`staging` when it exists, otherwise
   `main`). Never commit directly to either.
 - Commit freely on the working branch.
-- Never push, never force-push, never rewrite history.
+- **Push only when the human says so, or ask first.** A push can
+  trigger a paid CI or deploy workflow, and the human prefers to batch
+  several changes into one push. A confirmation covers only the
+  repository and branch it names.
+- Never push to, merge into, or delete `main` or the integration
+  branch unless the human explicitly says so. Never merge a PR.
+- Never force-push, never rewrite pushed history.
 - Never commit secrets, `.env` files, or credentials.
 
 ## Language
