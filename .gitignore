@@ -1,2 +1,5 @@
 ﻿.DS_Store
 *.local.md
+# Skills synced from claude.ai land here through the ~/.claude/skills
+# symlink. They are licensed to the account, not redistributable.
+skills/synced/
