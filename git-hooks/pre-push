@@ -53,6 +53,8 @@ fi
 review_input=""
 targets=""
 total_commits=0
+named_remote=0
+git remote | grep -qxF -- "$remote_name" && named_remote=1
 
 while read -r local_ref local_sha remote_ref remote_sha; do
     [ -z "${local_ref:-}" ] && continue
@@ -63,8 +65,18 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     case "$remote_ref" in refs/tags/*) continue ;; esac
 
     # Only commits the remote does not have yet. A push of an existing
-    # commit to a new branch name has nothing new to review.
-    new_commits="$(git rev-list "$local_sha" --not --remotes="$remote_name" 2>/dev/null)"
+    # commit to a new branch name has nothing new to review. A push to a
+    # bare URL has no remote-tracking refs of its own, so it is measured
+    # against what the remote branch points at plus every known remote.
+    if [ "$named_remote" = "1" ]; then
+        known=(--remotes="$remote_name")
+    else
+        known=(--remotes)
+        case "$remote_sha" in
+            *[!0]*) git cat-file -e "${remote_sha}^{commit}" 2>/dev/null && known+=("$remote_sha") ;;
+        esac
+    fi
+    new_commits="$(git rev-list "$local_sha" --not "${known[@]}" 2>/dev/null)"
     [ -z "$new_commits" ] && continue
 
     count="$(printf '%s\n' "$new_commits" | wc -l | tr -d ' ')"
@@ -93,7 +105,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 Range: $base..$local_sha ($count new commits)
 
 --- Commits
-$(git log --format='%h %s%n%b' "$local_sha" --not --remotes="$remote_name")
+$(git log --format='%h %s%n%b' "$local_sha" --not "${known[@]}")
 
 --- Files changed
 $(git diff --stat "$base" "$local_sha" | tail -n 40)
@@ -140,6 +152,8 @@ wait "$review_pid"
 status=$?
 pkill -P "$watchdog_pid" 2>/dev/null
 kill "$watchdog_pid" 2>/dev/null
+# Reaping the killed job here keeps bash from printing "Terminated".
+wait "$watchdog_pid" 2>/dev/null
 
 report="$(cat "$output_file")"
 rm -f "$output_file"
