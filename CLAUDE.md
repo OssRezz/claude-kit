@@ -11,6 +11,16 @@ These apply to every project and every agent.
   the architecture ADR), then `onboard`, then `build`.
 - `scan` runs only for migrations.
 
+## Standards
+
+- `code-standard` applies to every change.
+- NestJS backend: `arch-nest-hexagonal`, plus `arch-nest-monorepo`
+  when the repository hosts several services.
+- React frontend: `arch-frontend-mvc`.
+- Load the skill before writing or reviewing that layer. When the
+  project `CLAUDE.md` or `docs/architecture/` says otherwise, the
+  project wins.
+
 ## Git
 
 - Never add `Co-Authored-By`, `Generated with`, tool names, or any
@@ -44,11 +54,20 @@ findings block the push; Low findings do not.
 - Never bypass the review (`--no-verify`, `SKIP_PRE_PUSH_REVIEW=1`)
   unless the human says so.
 
+## Documentation
+
+- Update `CLAUDE.md`, `docs/` and READMEs in the same change that
+  makes them stale, without being asked.
+
 ## Language
 
-- All code, comments, commit messages, identifiers, branch names and
-  documentation are in **English**, always.
+- All code, comments, commit messages, identifiers, branch names,
+  URL paths and documentation are in **English**, always.
 - Conversation with the human is in the language they are using.
+- User-facing copy uses the language the project declares. Spanish
+  copy addresses the user as `tú`, never `usted`, and never assumes
+  anyone's gender ("quien te atiende", not "la doctora"). Hints state
+  facts; they do not give orders.
 
 ## Comments
 
