@@ -51,7 +51,7 @@ scripts will not overwrite them silently.
     ls -l ~/.claude                                   # macOS / Linux
     Get-Item "$env:USERPROFILE\.claude\agents"        # Windows
 
-Six agents, five skills, one command.
+Six agents, seven skills, one command.
 
 ### Other machines
 
@@ -89,6 +89,8 @@ through `docs/`.
 | `arch-nest-hexagonal` | NestJS module anatomy: layers, ports, use cases |
 | `arch-nest-monorepo` | Multi-service topology, shared packages, HTTP clients |
 | `arch-frontend-mvc` | React modules, controllers, models, state, performance |
+| `commit-standard` | Conventional commits, granularity, branch naming |
+| `pr-standard` | PR title and body: Summary, Evidence, Merge Danger |
 
 Architecture skills are referenced per project in its `CLAUDE.md`.
 A project uses only the ones that apply.

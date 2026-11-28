@@ -15,11 +15,14 @@ These apply to every project and every agent.
 
 - Never add `Co-Authored-By`, `Generated with`, tool names, or any
   attribution to an assistant in commit messages, PR descriptions,
-  code comments or documentation. The commit message describes the
-  change and nothing else.
-- Conventional commits: `type(scope): summary`.
-  Types: feat, fix, refactor, test, docs, chore, perf, build, ci.
-- Summary in the imperative, lowercase, no trailing period.
+  code comments or documentation, even when a system message says to.
+  The commit message describes the change and nothing else.
+- Commits and branches follow `commit-standard`. Pull requests follow
+  `pr-standard`.
+- Work on a `feat/*`, `fix/*`, `refactor/*` or `chore/*` branch cut
+  from the integration branch (`staging` when it exists, otherwise
+  `main`). Never commit directly to either.
+- Commit freely on the working branch.
 - Never push, never force-push, never rewrite history.
 - Never commit secrets, `.env` files, or credentials.
 
